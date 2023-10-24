@@ -6,3 +6,28 @@ export function port(value) {
   return number;
 }
 
+export function proxy(upstream) {
+  const upstreamPort = port(upstream);
+  return http.createServer((request, response) => {
+    if (request.method !== 'GET' || !request.url?.startsWith('/') || request.url.startsWith('//')) {
+      response.writeHead(400).end('Expected a local GET path');
+      return;
+    }
+    const outgoing = http.get({ hostname: '127.0.0.1', port: upstreamPort, path: request.url, timeout: 1500 }, incoming => {
+      const chunks = [];
+      let bytes = 0;
+      incoming.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 65536) incoming.destroy(new Error('Fixture response too large'));
+        else chunks.push(chunk);
+      });
+      incoming.on('end', () => response.writeHead(incoming.statusCode || 502).end(Buffer.concat(chunks)));
+      incoming.on('error', () => response.writeHead(502).end('Fixture response failed'));
+    });
+    outgoing.on('timeout', () => outgoing.destroy());
+    outgoing.on('error', () => {
+      if (!response.headersSent) response.writeHead(502).end('Fixture upstream unavailable');
+    });
+  });
+}
+
