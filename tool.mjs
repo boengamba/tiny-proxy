@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import http from 'node:http';
 
 export function port(value) {
@@ -31,3 +32,9 @@ export function proxy(upstream) {
   });
 }
 
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const listener = port(process.argv[2]);
+  const upstream = port(process.argv[3]);
+  if (listener === upstream) throw new Error('Choose distinct listener and upstream ports');
+  proxy(upstream).listen(listener, '127.0.0.1', () => console.log('Fixture listening on 127.0.0.1:' + listener));
+}
